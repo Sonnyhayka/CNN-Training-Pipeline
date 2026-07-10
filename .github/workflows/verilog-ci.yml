@@ -34,7 +34,7 @@ jobs:
           if not testbenches:
               raise SystemExit("No testbenches found. Add a file named *_tb.v or *_tb.sv under src/sim.")
 
-            print("matrix=" + json.dumps({"include": testbenches}))
+          print("matrix=" + json.dumps({"include": testbenches}))
           PY
 
   rtl-check:
