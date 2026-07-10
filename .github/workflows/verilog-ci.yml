@@ -1,0 +1,100 @@
+name: Verilog CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  discover:
+    name: Discover testbenches
+    runs-on: ubuntu-latest
+    outputs:
+      testbenches: ${{ steps.testbenches.outputs.matrix }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: Discover testbenches
+        id: testbenches
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          from pathlib import Path
+
+          testbenches = []
+          for path in sorted(Path("src/sim").rglob("*_tb.v")) + sorted(Path("src/sim").rglob("*_tb.sv")):
+              testbenches.append({"name": path.stem, "path": str(path), "top": path.stem})
+
+          if not testbenches:
+              raise SystemExit("No testbenches found. Add a file named *_tb.v or *_tb.sv under src/sim.")
+
+          print(f"matrix={json.dumps({\"include\": testbenches})}")
+          PY
+
+  rtl-check:
+    name: Lint and synth-check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator yosys
+
+      - name: Discover RTL files
+        run: |
+          test -d src/main
+          find src/main -type f \( -name "*.v" -o -name "*.sv" \) -print0 | sort -z > rtl-files.txt
+          test -s rtl-files.txt
+
+      - name: Verilator lint
+        run: |
+          xargs -0 verilator --lint-only --Wall --Wno-fatal < rtl-files.txt
+
+      - name: Yosys synthesis check
+        run: |
+          mkdir -p build
+          : > build/synth.ys
+          while IFS= read -r -d '' file; do
+            printf 'read_verilog -sv "%s";\n' "$file" >> build/synth.ys
+          done < rtl-files.txt
+          printf 'hierarchy -check -auto-top;\nproc;\ncheck;\n' >> build/synth.ys
+          yosys -s build/synth.ys
+
+  simulate:
+    name: Simulate ${{ matrix.name }}
+    needs: discover
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.discover.outputs.testbenches) }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: Install Icarus Verilog
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y iverilog
+
+      - name: Compile testbench
+        run: |
+          mkdir -p build
+          mapfile -d '' -t rtl_files < <(find src/main -type f \( -name "*.v" -o -name "*.sv" \) -print0 | sort -z)
+          mapfile -d '' -t sim_files < <(find src/sim -type f \( -name "*.v" -o -name "*.sv" \) -print0 | sort -z)
+          test "${#rtl_files[@]}" -gt 0
+          iverilog -g2012 -Wall -s "${{ matrix.top }}" -o "build/${{ matrix.name }}.vvp" "${rtl_files[@]}" "${sim_files[@]}"
+
+      - name: Run testbench
+        run: |
+          vvp "build/${{ matrix.name }}.vvp"

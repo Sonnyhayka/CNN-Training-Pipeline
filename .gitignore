@@ -1,0 +1,9 @@
+build/
+*.vvp
+*.vcd
+*.fst
+*.lxt
+*.lxt2
+simv
+src/sim_report/
+.github/skills
