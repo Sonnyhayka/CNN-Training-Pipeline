@@ -40,7 +40,7 @@ module line_buffer
     reg [(DATA_SIZE-1):0] line_buffer1 [0:(IMAGE_WIDTH-1)];
     reg [(DATA_SIZE-1):0] line_buffer2 [0:(IMAGE_WIDTH-1)];
     reg [(DATA_SIZE-1):0] line_buffer3 [0:(IMAGE_WIDTH-1)];
-    reg [($clog2(IMAGE_WIDTH)-1):0] memory_index, wr_ptr;
+    integer memory_index;
     
     assign buffer_out3 = line_buffer3[memory_index];
     assign buffer_out2 = line_buffer2[memory_index];
@@ -50,13 +50,11 @@ module line_buffer
     always @(posedge clk or posedge rst) begin
         if (rst) begin
             memory_index <= 0;
-            wr_ptr <= 0;
         end else begin
             if (memory_index == IMAGE_WIDTH-1) begin
                 memory_index <= 0;
-                wr_ptr <= 0;
             end else begin
-                memory_index <= memory_index + 1'b1;
+                memory_index <= memory_index + 1;
             end
             
             // Pixel data is inserted from right (LSB) to left (MSB)

@@ -45,7 +45,8 @@ module sliding_window_gen
     reg [(DATA_SIZE-1):0] win_row2 [0:(WINDOW-1)];
     reg [(DATA_SIZE-1):0] win_row3 [0:(WINDOW-1)];
     reg [(DATA_SIZE-1):0] win_row4 [0:(WINDOW-1)];
-    reg [7:0] win_valid_counter;
+    integer column_counter;
+    integer row_counter;
     integer i;
     
     assign win00 = win_row0[0];
@@ -80,20 +81,19 @@ module sliding_window_gen
     
     always @(posedge clk) begin
         if (rst) begin
-            win_valid_counter <= 0;
+            column_counter <= 0;
+            row_counter <= 0;
             window_valid <= 0;
         end else begin
-            if (win_valid_counter == ((IMAGE_WIDTH*4)+5)) begin
-                window_valid      <= 1;
-                win_valid_counter <= win_valid_counter + 1;
-            end else begin
-                if (win_valid_counter <= (IMAGE_WIDTH*5)) begin
-                    win_valid_counter <= win_valid_counter + 1;
-                end else begin
-                    win_valid_counter <= ((IMAGE_WIDTH*4)+2);
-                    window_valid <= 0;
+            if (column_counter == IMAGE_WIDTH-1) begin
+                column_counter <= 0;
+                if (row_counter < WINDOW-1) begin
+                    row_counter <= row_counter + 1;
                 end
+            end else begin
+                column_counter <= column_counter + 1;
             end
+            window_valid <= (row_counter >= WINDOW-1) && (column_counter >= WINDOW-1);
         end
     end
     
@@ -114,11 +114,11 @@ module sliding_window_gen
                 win_row3[i] <= win_row3[i+1];
                 win_row4[i] <= win_row4[i+1];
             end
-            win_row0[4] <= line_buffer0;
-            win_row1[4] <= line_buffer1;
-            win_row2[4] <= line_buffer2;
-            win_row3[4] <= line_buffer3;
-            win_row4[4] <= live_pixel;
+            win_row0[WINDOW-1] <= line_buffer0;
+            win_row1[WINDOW-1] <= line_buffer1;
+            win_row2[WINDOW-1] <= line_buffer2;
+            win_row3[WINDOW-1] <= line_buffer3;
+            win_row4[WINDOW-1] <= live_pixel;
         end
     end
 endmodule
