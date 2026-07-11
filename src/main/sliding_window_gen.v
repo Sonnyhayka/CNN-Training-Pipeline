@@ -1,23 +1,4 @@
 `timescale 1ns / 1ps
-//////////////////////////////////////////////////////////////////////////////////
-// Company: 
-// Engineer: 
-// 
-// Create Date: 06/20/2026 07:06:23 PM
-// Design Name: Sliding Window Generator
-// Module Name: sliding_window_gen
-// Project Name: Convolutional Neural Network for Object Recognition
-// Target Devices: Basys3
-// Tool Versions: Vivado 2024.1
-// Description: 
-// 
-// Dependencies: 
-// 
-// Revision: 
-// Revision 0.01 - File Created
-// Additional Comments:
-// 
-//////////////////////////////////////////////////////////////////////////////////
 
 module sliding_window_gen 
     #(parameter WINDOW = 5,
@@ -39,7 +20,7 @@ module sliding_window_gen
     output wire [(DATA_SIZE-1):0] win40, win41, win42, win43, win44,
     output reg window_valid
     );
-    
+    // Internal registers to hold the current window of pixels
     reg [(DATA_SIZE-1):0] win_row0 [0:(WINDOW-1)];
     reg [(DATA_SIZE-1):0] win_row1 [0:(WINDOW-1)];
     reg [(DATA_SIZE-1):0] win_row2 [0:(WINDOW-1)];
@@ -49,6 +30,7 @@ module sliding_window_gen
     integer row_counter;
     integer i;
     
+    // Assign the window outputs from the internal registers
     assign win00 = win_row0[0];
     assign win01 = win_row0[1];
     assign win02 = win_row0[2];
@@ -79,6 +61,7 @@ module sliding_window_gen
     assign win43 = win_row4[3];
     assign win44 = win_row4[4];
     
+    // Sliding window generation
     always @(posedge clk) begin
         if (rst) begin
             column_counter <= 0;
@@ -97,6 +80,7 @@ module sliding_window_gen
         end
     end
     
+    // Shift the window registers to the left and insert new pixels
     always @(posedge clk) begin        
         if (rst) begin
             for (i=0;i<WINDOW;i=i+1) begin
@@ -107,6 +91,7 @@ module sliding_window_gen
                 win_row4[i] <= 0;
             end
         end else begin
+            // Shift the window registers to the left
             for (i=0;i<WINDOW-1;i=i+1) begin
                 win_row0[i] <= win_row0[i+1];
                 win_row1[i] <= win_row1[i+1];
@@ -114,6 +99,8 @@ module sliding_window_gen
                 win_row3[i] <= win_row3[i+1];
                 win_row4[i] <= win_row4[i+1];
             end
+            
+            // Insert new pixels into the rightmost column of the window
             win_row0[WINDOW-1] <= line_buffer0;
             win_row1[WINDOW-1] <= line_buffer1;
             win_row2[WINDOW-1] <= line_buffer2;

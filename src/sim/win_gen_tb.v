@@ -1,23 +1,4 @@
 `timescale 1ns / 1ps
-//////////////////////////////////////////////////////////////////////////////////
-// Company: 
-// Engineer: 
-// 
-// Create Date: 07/03/2026 11:50:38 AM
-// Design Name: 
-// Module Name: win_gen_tb
-// Project Name: 
-// Target Devices: 
-// Tool Versions: 
-// Description: 
-// 
-// Dependencies: 
-// 
-// Revision:
-// Revision 0.01 - File Created
-// Additional Comments:
-// 
-//////////////////////////////////////////////////////////////////////////////////
 
 module win_gen_tb();
     localparam IMAGE_WIDTH = 10,
@@ -38,17 +19,19 @@ module win_gen_tb();
 
     function [(DATA_SIZE-1):0] expected_pixel;
         input integer offset;
+        reg signed [31:0] value;
         begin
-            expected_pixel = $unsigned(DATA_SIZE'(i-offset));
+            value = i - offset;
+            expected_pixel = value[(DATA_SIZE-1):0];
         end
     endfunction
-    
+    // Instantiate the line buffer and sliding window generator modules
     line_buffer #(.IMAGE_WIDTH(IMAGE_WIDTH), .DATA_SIZE(DATA_SIZE)) LB (
         .clk(clk), .rst(rst), .pixel_in(pixel_in),
         .buffer_out0(buffer_out0), .buffer_out1(buffer_out1),
         .buffer_out2(buffer_out2), .buffer_out3(buffer_out3)
     );
-
+    // Instantiate the sliding window generator module
     sliding_window_gen #(.IMAGE_WIDTH(IMAGE_WIDTH), .WINDOW(WINDOW), .DATA_SIZE(DATA_SIZE)) WG (
         .clk(clk), .rst(rst), .live_pixel(pixel_in),
         .line_buffer0(buffer_out0), .line_buffer1(buffer_out1),
@@ -63,7 +46,8 @@ module win_gen_tb();
     
     initial clk = 0;
     always #5 clk = ~clk;
-    
+
+    // Testbench logic to feed pixel data and check the output of the sliding window generator
     initial begin
         rst = 1;
         pixel_in = 0;
@@ -79,6 +63,7 @@ module win_gen_tb();
                 error_count = error_count + 1;
             end
             if (window_valid) begin
+                // If the window is valid, check the output pixels against expected values
                 if ({win00, win01, win02, win03, win04,
                      win10, win11, win12, win13, win14,
                      win20, win21, win22, win23, win24,
@@ -94,7 +79,7 @@ module win_gen_tb();
             end
             @(negedge clk);
         end
-        
+        // After the test, check if there were any errors and report the result
         if (error_count != 0) begin
             $fatal(1, "Window generator failed with %0d errors", error_count);
         end
