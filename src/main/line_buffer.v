@@ -1,33 +1,32 @@
 `timescale 1ns / 1ps
 
-module line_buffer 
+module line_buffer
     #(parameter IMAGE_WIDTH = 10,
-      parameter DATA_SIZE = 24)(
-    
+      parameter DATA_SIZE = 24,
+      parameter NUM_TAPS = 4)(
+
     input wire clk, rst,
     input wire [(DATA_SIZE-1):0] pixel_in,
-    
-    output wire [(DATA_SIZE-1):0] buffer_out0,
-    output wire [(DATA_SIZE-1):0] buffer_out1,
-    output wire [(DATA_SIZE-1):0] buffer_out2,
-    output wire [(DATA_SIZE-1):0] buffer_out3
+    output wire [(DATA_SIZE*NUM_TAPS-1):0] buffer_out_flat
     );
+
+    localparam ADDR_WIDTH = $clog2(IMAGE_WIDTH);
+
+    // Memory initialization for simulation (optional)
+    reg [(DATA_SIZE-1):0] line_mem [0:(NUM_TAPS-1)][0:(IMAGE_WIDTH-1)];
+    reg [(ADDR_WIDTH-1):0] memory_index;
+    integer t;
     
-    // Internal registers to store a segment of the image
-    // Each line_buffer represents one row of the input image
-    reg [(DATA_SIZE-1):0] line_buffer0 [0:(IMAGE_WIDTH-1)];
-    reg [(DATA_SIZE-1):0] line_buffer1 [0:(IMAGE_WIDTH-1)];
-    reg [(DATA_SIZE-1):0] line_buffer2 [0:(IMAGE_WIDTH-1)];
-    reg [(DATA_SIZE-1):0] line_buffer3 [0:(IMAGE_WIDTH-1)];
-    integer memory_index;
-    
-    assign buffer_out3 = line_buffer3[memory_index];
-    assign buffer_out2 = line_buffer2[memory_index];
-    assign buffer_out1 = line_buffer1[memory_index];
-    assign buffer_out0 = line_buffer0[memory_index];
-    
-    // Always block to handle the line buffer operations
-    always @(posedge clk or posedge rst) begin
+    // Instead of using a single-dimensional array, 2D array to represent the line buffer for each tap and each column.
+    generate
+        genvar g;
+        for (g = 0; g < NUM_TAPS; g = g + 1) begin : gen_buffer_out
+            assign buffer_out_flat[((g+1)*DATA_SIZE-1):(g*DATA_SIZE)] = line_mem[g][memory_index];
+        end
+    endgenerate
+
+    // Update memory index and shift line buffer contents
+    always @(posedge clk) begin
         if (rst) begin
             memory_index <= 0;
         end else begin
@@ -36,12 +35,12 @@ module line_buffer
             end else begin
                 memory_index <= memory_index + 1;
             end
-            
-            // Pixel data is inserted from right (LSB) to left (MSB)
-            line_buffer3[memory_index] <= pixel_in;
-            line_buffer2[memory_index] <= line_buffer3[memory_index];
-            line_buffer1[memory_index] <= line_buffer2[memory_index];
-            line_buffer0[memory_index] <= line_buffer1[memory_index];
+
+            // Shift the line buffer contents for the current memory index
+            line_mem[NUM_TAPS-1][memory_index] <= pixel_in;
+            for (t = 0; t < NUM_TAPS-1; t = t + 1) begin
+                line_mem[t][memory_index] <= line_mem[t+1][memory_index];
+            end
         end
     end
 endmodule

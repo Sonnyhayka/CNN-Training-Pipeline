@@ -1,67 +1,47 @@
 `timescale 1ns / 1ps
 
-module sliding_window_gen 
+module sliding_window_gen
     #(parameter WINDOW = 5,
       parameter DATA_SIZE = 8,
       parameter IMAGE_WIDTH = 10)(
-    
+
     input wire clk, rst,
-    input wire [(DATA_SIZE-1):0] line_buffer0,
-    input wire [(DATA_SIZE-1):0] line_buffer1,
-    input wire [(DATA_SIZE-1):0] line_buffer2,
-    input wire [(DATA_SIZE-1):0] line_buffer3,
+    input wire [(DATA_SIZE*(WINDOW-1)-1):0] line_taps_flat,
     input wire [(DATA_SIZE-1):0] live_pixel,
-    
-    // Output pixels for the 5x5 window
-    output wire [(DATA_SIZE-1):0] win00, win01, win02, win03, win04,
-    output wire [(DATA_SIZE-1):0] win10, win11, win12, win13, win14,
-    output wire [(DATA_SIZE-1):0] win20, win21, win22, win23, win24,
-    output wire [(DATA_SIZE-1):0] win30, win31, win32, win33, win34,
-    output wire [(DATA_SIZE-1):0] win40, win41, win42, win43, win44,
+
+    output wire [(DATA_SIZE*WINDOW*WINDOW-1):0] window_flat,
     output reg window_valid
     );
-    // Internal registers to hold the current window of pixels
-    reg [(DATA_SIZE-1):0] win_row0 [0:(WINDOW-1)];
-    reg [(DATA_SIZE-1):0] win_row1 [0:(WINDOW-1)];
-    reg [(DATA_SIZE-1):0] win_row2 [0:(WINDOW-1)];
-    reg [(DATA_SIZE-1):0] win_row3 [0:(WINDOW-1)];
-    reg [(DATA_SIZE-1):0] win_row4 [0:(WINDOW-1)];
-    integer column_counter;
-    integer row_counter;
-    integer i;
+
+    localparam COL_WIDTH = $clog2(IMAGE_WIDTH);
+    localparam ROW_WIDTH = $clog2(WINDOW);
+
+    reg [(DATA_SIZE-1):0] win_row [0:(WINDOW-1)][0:(WINDOW-1)];
+    reg [(COL_WIDTH-1):0] column_counter;
+    reg [(ROW_WIDTH-1):0] row_counter;
+    integer r, c;
+
+    wire [(DATA_SIZE-1):0] tap_pixel [0:(WINDOW-1)];
+
+    generate
+        genvar g;
+        for (g = 0; g < WINDOW-1; g = g + 1) begin : gen_tap_pixel
+            assign tap_pixel[g] = line_taps_flat[((g+1)*DATA_SIZE-1):(g*DATA_SIZE)];
+        end
+    endgenerate
+    assign tap_pixel[WINDOW-1] = live_pixel;
     
-    // Assign the window outputs from the internal registers
-    assign win00 = win_row0[0];
-    assign win01 = win_row0[1];
-    assign win02 = win_row0[2];
-    assign win03 = win_row0[3];
-    assign win04 = win_row0[4];
-    
-    assign win10 = win_row1[0];
-    assign win11 = win_row1[1];
-    assign win12 = win_row1[2];
-    assign win13 = win_row1[3];
-    assign win14 = win_row1[4];
-    
-    assign win20 = win_row2[0];
-    assign win21 = win_row2[1];
-    assign win22 = win_row2[2];
-    assign win23 = win_row2[3];
-    assign win24 = win_row2[4];
-    
-    assign win30 = win_row3[0];
-    assign win31 = win_row3[1];
-    assign win32 = win_row3[2];
-    assign win33 = win_row3[3];
-    assign win34 = win_row3[4];
-    
-    assign win40 = win_row4[0];
-    assign win41 = win_row4[1];
-    assign win42 = win_row4[2];
-    assign win43 = win_row4[3];
-    assign win44 = win_row4[4];
-    
-    // Sliding window generation
+    // Map the 2D window array to the flat output wire
+    generate
+        genvar gr, gc;
+        for (gr = 0; gr < WINDOW; gr = gr + 1) begin : gen_window_row
+            for (gc = 0; gc < WINDOW; gc = gc + 1) begin : gen_window_col
+                assign window_flat[(((gr*WINDOW)+gc+1)*DATA_SIZE-1):(((gr*WINDOW)+gc)*DATA_SIZE)] = win_row[gr][gc];
+            end
+        end
+    endgenerate
+
+    // Update the window contents on each clock cycle
     always @(posedge clk) begin
         if (rst) begin
             column_counter <= 0;
@@ -80,32 +60,21 @@ module sliding_window_gen
         end
     end
     
-    // Shift the window registers to the left and insert new pixels
-    always @(posedge clk) begin        
+    // Shift the window contents for each row on each clock cycle
+    always @(posedge clk) begin
         if (rst) begin
-            for (i=0;i<WINDOW;i=i+1) begin
-                win_row0[i] <= 0;
-                win_row1[i] <= 0;
-                win_row2[i] <= 0;
-                win_row3[i] <= 0;
-                win_row4[i] <= 0;
+            for (r = 0; r < WINDOW; r = r + 1) begin
+                for (c = 0; c < WINDOW; c = c + 1) begin
+                    win_row[r][c] <= 0;
+                end
             end
         end else begin
-            // Shift the window registers to the left
-            for (i=0;i<WINDOW-1;i=i+1) begin
-                win_row0[i] <= win_row0[i+1];
-                win_row1[i] <= win_row1[i+1];
-                win_row2[i] <= win_row2[i+1];
-                win_row3[i] <= win_row3[i+1];
-                win_row4[i] <= win_row4[i+1];
+            for (r = 0; r < WINDOW; r = r + 1) begin
+                for (c = 0; c < WINDOW-1; c = c + 1) begin
+                    win_row[r][c] <= win_row[r][c+1];
+                end
+                win_row[r][WINDOW-1] <= tap_pixel[r];
             end
-            
-            // Insert new pixels into the rightmost column of the window
-            win_row0[WINDOW-1] <= line_buffer0;
-            win_row1[WINDOW-1] <= line_buffer1;
-            win_row2[WINDOW-1] <= line_buffer2;
-            win_row3[WINDOW-1] <= line_buffer3;
-            win_row4[WINDOW-1] <= live_pixel;
         end
     end
 endmodule

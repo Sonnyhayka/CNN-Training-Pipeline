@@ -4,17 +4,12 @@ module win_gen_tb();
     localparam IMAGE_WIDTH = 10,
                DATA_SIZE = 24,
                WINDOW = 5;
-    
-    integer i, error_count;
+
+    integer i, r, c, error_count;
     reg clk, rst;
     reg [(DATA_SIZE-1):0] pixel_in;
-    wire [(DATA_SIZE-1):0] buffer_out0, buffer_out1,
-                           buffer_out2, buffer_out3;
-    wire [(DATA_SIZE-1):0] win00, win01, win02, win03, win04,
-                           win10, win11, win12, win13, win14,
-                           win20, win21, win22, win23, win24,
-                           win30, win31, win32, win33, win34,
-                           win40, win41, win42, win43, win44;
+    wire [(DATA_SIZE*(WINDOW-1)-1):0] line_taps_flat;
+    wire [(DATA_SIZE*WINDOW*WINDOW-1):0] window_flat;
     wire window_valid;
 
     function [(DATA_SIZE-1):0] expected_pixel;
@@ -25,36 +20,35 @@ module win_gen_tb();
             expected_pixel = value[(DATA_SIZE-1):0];
         end
     endfunction
-    // Instantiate the line buffer and sliding window generator modules
-    line_buffer #(.IMAGE_WIDTH(IMAGE_WIDTH), .DATA_SIZE(DATA_SIZE)) LB (
+
+    function [(DATA_SIZE-1):0] window_pixel;
+        input integer row, col;
+        begin
+            window_pixel = window_flat[(((row*WINDOW)+col+1)*DATA_SIZE-1) -: DATA_SIZE];
+        end
+    endfunction
+
+    line_buffer #(.IMAGE_WIDTH(IMAGE_WIDTH), .DATA_SIZE(DATA_SIZE), .NUM_TAPS(WINDOW-1)) LB (
         .clk(clk), .rst(rst), .pixel_in(pixel_in),
-        .buffer_out0(buffer_out0), .buffer_out1(buffer_out1),
-        .buffer_out2(buffer_out2), .buffer_out3(buffer_out3)
+        .buffer_out_flat(line_taps_flat)
     );
-    // Instantiate the sliding window generator module
     sliding_window_gen #(.IMAGE_WIDTH(IMAGE_WIDTH), .WINDOW(WINDOW), .DATA_SIZE(DATA_SIZE)) WG (
         .clk(clk), .rst(rst), .live_pixel(pixel_in),
-        .line_buffer0(buffer_out0), .line_buffer1(buffer_out1),
-        .line_buffer2(buffer_out2), .line_buffer3(buffer_out3),
-        .win00(win00), .win01(win01), .win02(win02), .win03(win03), .win04(win04),
-        .win10(win10), .win11(win11), .win12(win12), .win13(win13), .win14(win14),
-        .win20(win20), .win21(win21), .win22(win22), .win23(win23), .win24(win24),
-        .win30(win30), .win31(win31), .win32(win32), .win33(win33), .win34(win34),
-        .win40(win40), .win41(win41), .win42(win42), .win43(win43), .win44(win44),
+        .line_taps_flat(line_taps_flat),
+        .window_flat(window_flat),
         .window_valid(window_valid)
     );
-    
+
     initial clk = 0;
     always #5 clk = ~clk;
 
-    // Testbench logic to feed pixel data and check the output of the sliding window generator
     initial begin
         rst = 1;
         pixel_in = 0;
         error_count = 0;
         #10;
         rst = 0;
-        
+
         for (i = 0; i < 500; i = i + 1) begin
             pixel_in = expected_pixel(0);
             @(posedge clk);
@@ -63,27 +57,19 @@ module win_gen_tb();
                 error_count = error_count + 1;
             end
             if (window_valid) begin
-                // If the window is valid, check the output pixels against expected values
-                if ({win00, win01, win02, win03, win04,
-                     win10, win11, win12, win13, win14,
-                     win20, win21, win22, win23, win24,
-                     win30, win31, win32, win33, win34,
-                     win40, win41, win42, win43, win44} !==
-                    {expected_pixel((4*IMAGE_WIDTH)+4), expected_pixel((4*IMAGE_WIDTH)+3), expected_pixel((4*IMAGE_WIDTH)+2), expected_pixel((4*IMAGE_WIDTH)+1), expected_pixel(4*IMAGE_WIDTH),
-                     expected_pixel((3*IMAGE_WIDTH)+4), expected_pixel((3*IMAGE_WIDTH)+3), expected_pixel((3*IMAGE_WIDTH)+2), expected_pixel((3*IMAGE_WIDTH)+1), expected_pixel(3*IMAGE_WIDTH),
-                     expected_pixel((2*IMAGE_WIDTH)+4), expected_pixel((2*IMAGE_WIDTH)+3), expected_pixel((2*IMAGE_WIDTH)+2), expected_pixel((2*IMAGE_WIDTH)+1), expected_pixel(2*IMAGE_WIDTH),
-                     expected_pixel(IMAGE_WIDTH+4), expected_pixel(IMAGE_WIDTH+3), expected_pixel(IMAGE_WIDTH+2), expected_pixel(IMAGE_WIDTH+1), expected_pixel(IMAGE_WIDTH),
-                     expected_pixel(4), expected_pixel(3), expected_pixel(2), expected_pixel(1), expected_pixel(0)}) begin
-                    error_count = error_count + 1;
+                for (r = 0; r < WINDOW; r = r + 1) begin
+                    for (c = 0; c < WINDOW; c = c + 1) begin
+                        if (window_pixel(r, c) !== expected_pixel(((WINDOW-1-r)*IMAGE_WIDTH)+(WINDOW-1-c))) begin
+                            error_count = error_count + 1;
+                        end
+                    end
                 end
             end
             @(negedge clk);
         end
-        // After the test, check if there were any errors and report the result
         if (error_count != 0) begin
             $fatal(1, "Window generator failed with %0d errors", error_count);
         end
         $finish;
     end
 endmodule
-
