@@ -2,6 +2,7 @@
 
 module win_gen_tb();
     localparam IMAGE_WIDTH = 10,
+               IMAGE_HEIGHT = 10,
                DATA_SIZE = 24,
                WINDOW = 5;
 
@@ -32,7 +33,7 @@ module win_gen_tb();
         .clk(clk), .rst(rst), .pixel_in(pixel_in),
         .buffer_out_flat(line_taps_flat)
     );
-    sliding_window_gen #(.IMAGE_WIDTH(IMAGE_WIDTH), .WINDOW(WINDOW), .DATA_SIZE(DATA_SIZE)) WG (
+    sliding_window_gen #(.IMAGE_WIDTH(IMAGE_WIDTH), .IMAGE_HEIGHT(IMAGE_HEIGHT), .WINDOW(WINDOW), .DATA_SIZE(DATA_SIZE)) WG (
         .clk(clk), .rst(rst), .live_pixel(pixel_in),
         .line_taps_flat(line_taps_flat),
         .window_flat(window_flat),
@@ -53,7 +54,7 @@ module win_gen_tb();
             pixel_in = expected_pixel(0);
             @(posedge clk);
             #1;
-            if (window_valid !== ((i / IMAGE_WIDTH >= WINDOW-1) && (i % IMAGE_WIDTH >= WINDOW-1))) begin
+            if (window_valid !== (((i / IMAGE_WIDTH) % IMAGE_HEIGHT >= WINDOW-1) && (i % IMAGE_WIDTH >= WINDOW-1))) begin
                 error_count = error_count + 1;
             end
             if (window_valid) begin

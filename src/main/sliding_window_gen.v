@@ -3,7 +3,8 @@
 module sliding_window_gen
     #(parameter WINDOW = 5,
       parameter DATA_SIZE = 8,
-      parameter IMAGE_WIDTH = 10)(
+      parameter IMAGE_WIDTH = 10,
+      parameter IMAGE_HEIGHT = 10)(
 
     input wire clk, rst,
     input wire [(DATA_SIZE*(WINDOW-1)-1):0] line_taps_flat,
@@ -14,7 +15,7 @@ module sliding_window_gen
     );
 
     localparam COL_WIDTH = $clog2(IMAGE_WIDTH);
-    localparam ROW_WIDTH = $clog2(WINDOW);
+    localparam ROW_WIDTH = $clog2(IMAGE_HEIGHT);
 
     reg [(DATA_SIZE-1):0] win_row [0:(WINDOW-1)][0:(WINDOW-1)];
     reg [(COL_WIDTH-1):0] column_counter;
@@ -50,7 +51,9 @@ module sliding_window_gen
         end else begin
             if (column_counter == IMAGE_WIDTH-1) begin
                 column_counter <= 0;
-                if (row_counter < WINDOW-1) begin
+                if (row_counter == IMAGE_HEIGHT-1) begin
+                    row_counter <= 0;
+                end else begin
                     row_counter <= row_counter + 1;
                 end
             end else begin
