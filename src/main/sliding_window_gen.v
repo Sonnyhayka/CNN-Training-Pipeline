@@ -22,7 +22,8 @@
 module sliding_window_gen 
     #(parameter WINDOW = 5,
       parameter DATA_SIZE = 8,
-      parameter IMAGE_WIDTH = 10)(
+      parameter IMAGE_WIDTH = 10,
+      parameter IMAGE_HEIGHT = 10)(
     
     input wire clk, rst,
     input wire [(DATA_SIZE-1):0] line_buffer0,
@@ -45,7 +46,13 @@ module sliding_window_gen
     reg [(DATA_SIZE-1):0] win_row2 [0:(WINDOW-1)];
     reg [(DATA_SIZE-1):0] win_row3 [0:(WINDOW-1)];
     reg [(DATA_SIZE-1):0] win_row4 [0:(WINDOW-1)];
-    reg [7:0] win_valid_counter;
+    localparam COL_WIDTH = $clog2(IMAGE_WIDTH);
+    localparam ROW_WIDTH = $clog2(IMAGE_HEIGHT);
+    localparam [(COL_WIDTH-1):0] LAST_COL = IMAGE_WIDTH-1;
+    localparam [(ROW_WIDTH-1):0] LAST_ROW = IMAGE_HEIGHT-1;
+
+    reg [(COL_WIDTH-1):0] column_counter;
+    reg [(ROW_WIDTH-1):0] row_counter;
     integer i;
     
     assign win00 = win_row0[0];
@@ -80,19 +87,16 @@ module sliding_window_gen
     
     always @(posedge clk) begin
         if (rst) begin
-            win_valid_counter <= 0;
+            column_counter <= 0;
+            row_counter <= 0;
             window_valid <= 0;
         end else begin
-            if (win_valid_counter == ((IMAGE_WIDTH*4)+5)) begin
-                window_valid      <= 1;
-                win_valid_counter <= win_valid_counter + 1;
+            window_valid <= (row_counter >= WINDOW-1) && (column_counter >= WINDOW-1);
+            if (column_counter == LAST_COL) begin
+                column_counter <= 0;
+                row_counter <= (row_counter == LAST_ROW) ? 0 : row_counter + 1;
             end else begin
-                if (win_valid_counter <= (IMAGE_WIDTH*5)) begin
-                    win_valid_counter <= win_valid_counter + 1;
-                end else begin
-                    win_valid_counter <= ((IMAGE_WIDTH*4)+2);
-                    window_valid <= 0;
-                end
+                column_counter <= column_counter + 1;
             end
         end
     end

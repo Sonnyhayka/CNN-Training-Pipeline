@@ -21,19 +21,23 @@
 
 module relu #(parameter DATA_SIZE = 8)(
     input wire clk, rst,
+    input wire in_valid,
     input wire signed [DATA_SIZE-1:0] in,
-    output reg signed [DATA_SIZE-1:0] out
+    output reg signed [DATA_SIZE-1:0] out,
+    output reg out_valid
     );
-    
+
     always @(posedge clk) begin
         if (rst) begin
             out <= 0;
+            out_valid <= 0;
         end else begin
+            out_valid <= in_valid;
             if (in < 0) begin
                 out <= 0;
             end else begin
                 out <= in;
             end
         end
-    end    
+    end
 endmodule
