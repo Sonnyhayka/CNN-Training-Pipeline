@@ -1,0 +1,24 @@
+[project]
+name = "cnn-training-pipeline"
+version = "0.1.0"
+description = "Training, quantization, and verification tooling for the MNIST CNN Verilog pipeline"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "tensorflow>=2.20",
+    "numpy",
+    "matplotlib",
+    "pandas",
+]
+
+# Continuous integration runs ruff and check_vectors.py only. check_vectors.py
+# depends on NumPy alone, so this group deliberately omits TensorFlow. NumPy is
+# repeated here because `uv sync --only-group ci` excludes [project.dependencies].
+[dependency-groups]
+ci = [
+    "numpy",
+    "ruff",
+]
+
+# The python directory is a collection of scripts, not an installable package.
+[tool.uv]
+package = false

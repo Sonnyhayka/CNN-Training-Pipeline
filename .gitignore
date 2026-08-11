@@ -7,5 +7,5 @@ build/
 simv
 src/sim_report/
 .github/skills__pycache__/
-python/.venv/
+.venv/
 python/results/
