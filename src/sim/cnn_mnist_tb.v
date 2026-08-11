@@ -13,8 +13,8 @@ module cnn_mnist_tb;
     localparam NUM_INPUTS = (IMAGE_WIDTH/2)*(IMAGE_HEIGHT/2);
     localparam FC_ACC_WIDTH = CONV_ACC_WIDTH + WEIGHT_SIZE + $clog2(NUM_INPUTS*NUM_FILTERS);
     localparam FRAME_PIXELS = IMAGE_WIDTH*IMAGE_HEIGHT;
-    localparam NUM_IMAGES = 20;
-    localparam MAX_CYCLES = 40000;
+    localparam NUM_IMAGES = 200;
+    localparam MAX_CYCLES = 300000;
 
     reg clk, rst;
     reg in_valid;

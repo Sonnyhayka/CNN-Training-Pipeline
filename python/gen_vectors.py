@@ -6,7 +6,7 @@ from tensorflow import keras
 import hw_sim
 from quantize_export import quantize, to_hex, NUM_FILTERS, NUM_CLASSES, NUM_INPUTS, IMAGE_SIZE
 
-NUM_IMAGES = 20
+NUM_IMAGES = 200
 FC_ACC_WIDTH = 40
 
 
