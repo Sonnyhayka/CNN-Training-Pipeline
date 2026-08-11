@@ -4,35 +4,44 @@ module cnn_pipeline
     #(parameter IMAGE_WIDTH = 10,
       parameter IMAGE_HEIGHT = 10,
       parameter DATA_SIZE = 8,
-      parameter WINDOW = 5)(
+      parameter WEIGHT_SIZE = 8,
+      parameter BIAS_SIZE = 32,
+      parameter WINDOW = 5,
+      parameter NUM_FILTERS = 1,
+      parameter NUM_CLASSES = 10,
+      parameter KERNEL_FILE = "src/main/conv_kernel.mem",
+      parameter FC_WEIGHT_FILE = "src/main/fc_weights.mem",
+      parameter FC_BIAS_FILE = "src/main/fc_biases.mem")(
 
     input wire clk, rst,
     input wire in_valid,
     input wire [(DATA_SIZE-1):0] in_pixel,
     output wire in_ready,
 
-    output wire signed [(2*DATA_SIZE+5):0] out_pixel,
+    output wire [(NUM_CLASSES*(DATA_SIZE+2*WEIGHT_SIZE+$clog2(WINDOW*WINDOW)+$clog2((IMAGE_WIDTH/2)*(IMAGE_HEIGHT/2)*NUM_FILTERS))-1):0] out_scores,
     output wire out_valid
     );
 
     localparam PAD = (WINDOW-1)/2;
     localparam PADDED_WIDTH = IMAGE_WIDTH + 2*PAD;
     localparam PADDED_HEIGHT = IMAGE_HEIGHT + 2*PAD;
-    localparam ACC_WIDTH = 2*DATA_SIZE+6;
+    localparam CONV_ACC_WIDTH = DATA_SIZE + WEIGHT_SIZE + $clog2(WINDOW*WINDOW);
+    localparam POOLED_WIDTH = IMAGE_WIDTH/2;
+    localparam POOLED_HEIGHT = IMAGE_HEIGHT/2;
+    localparam NUM_INPUTS = POOLED_WIDTH*POOLED_HEIGHT;
+    localparam FC_ACC_WIDTH = CONV_ACC_WIDTH + WEIGHT_SIZE + $clog2(NUM_INPUTS*NUM_FILTERS);
 
     wire [(DATA_SIZE-1):0] padded_pixel;
     wire padded_valid;
-    wire [(DATA_SIZE-1):0] buffer_out0, buffer_out1, buffer_out2, buffer_out3;
-    wire [(DATA_SIZE-1):0] win00, win01, win02, win03, win04;
-    wire [(DATA_SIZE-1):0] win10, win11, win12, win13, win14;
-    wire [(DATA_SIZE-1):0] win20, win21, win22, win23, win24;
-    wire [(DATA_SIZE-1):0] win30, win31, win32, win33, win34;
-    wire [(DATA_SIZE-1):0] win40, win41, win42, win43, win44;
+    wire [((WINDOW-1)*DATA_SIZE-1):0] lines_bus;
+    wire [(WINDOW*WINDOW*DATA_SIZE-1):0] window_bus;
     wire window_valid;
-    wire [(ACC_WIDTH-1):0] sum_out;
+    wire [(NUM_FILTERS*CONV_ACC_WIDTH-1):0] sum_out;
     reg window_valid_d1;
-    wire signed [(ACC_WIDTH-1):0] relu_out;
+    wire [(NUM_FILTERS*CONV_ACC_WIDTH-1):0] relu_out;
     wire relu_valid;
+    wire [(NUM_FILTERS*CONV_ACC_WIDTH-1):0] pool_out;
+    wire pool_valid;
 
     zero_pad #(.IMAGE_WIDTH(IMAGE_WIDTH), .IMAGE_HEIGHT(IMAGE_HEIGHT), .DATA_SIZE(DATA_SIZE), .WINDOW(WINDOW)) PAD_STAGE (
         .clk(clk), .rst(rst),
@@ -40,34 +49,25 @@ module cnn_pipeline
         .out_pixel(padded_pixel), .out_valid(padded_valid)
     );
 
-    line_buffer #(.IMAGE_WIDTH(PADDED_WIDTH), .DATA_SIZE(DATA_SIZE)) LB (
+    line_buffer #(.IMAGE_WIDTH(PADDED_WIDTH), .DATA_SIZE(DATA_SIZE), .NUM_LINES(WINDOW-1)) LB (
         .clk(clk), .rst(rst),
-        .pixel_in(padded_pixel),
-        .buffer_out0(buffer_out0), .buffer_out1(buffer_out1),
-        .buffer_out2(buffer_out2), .buffer_out3(buffer_out3)
+        .in_valid(padded_valid), .pixel_in(padded_pixel),
+        .lines_bus(lines_bus)
     );
 
     sliding_window_gen #(.WINDOW(WINDOW), .DATA_SIZE(DATA_SIZE), .IMAGE_WIDTH(PADDED_WIDTH), .IMAGE_HEIGHT(PADDED_HEIGHT)) WG (
         .clk(clk), .rst(rst),
-        .line_buffer0(buffer_out0), .line_buffer1(buffer_out1),
-        .line_buffer2(buffer_out2), .line_buffer3(buffer_out3),
+        .in_valid(padded_valid),
+        .lines_bus(lines_bus),
         .live_pixel(padded_pixel),
-        .win00(win00), .win01(win01), .win02(win02), .win03(win03), .win04(win04),
-        .win10(win10), .win11(win11), .win12(win12), .win13(win13), .win14(win14),
-        .win20(win20), .win21(win21), .win22(win22), .win23(win23), .win24(win24),
-        .win30(win30), .win31(win31), .win32(win32), .win33(win33), .win34(win34),
-        .win40(win40), .win41(win41), .win42(win42), .win43(win43), .win44(win44),
+        .window_bus(window_bus),
         .window_valid(window_valid)
     );
 
-    conv_block #(.DATA_SIZE(DATA_SIZE)) CONV (
+    conv_block #(.DATA_SIZE(DATA_SIZE), .WEIGHT_SIZE(WEIGHT_SIZE), .WINDOW(WINDOW), .NUM_FILTERS(NUM_FILTERS), .KERNEL_FILE(KERNEL_FILE)) CONV (
         .clk(clk), .rst(rst),
         .window_valid(window_valid),
-        .win00(win00), .win01(win01), .win02(win02), .win03(win03), .win04(win04),
-        .win10(win10), .win11(win11), .win12(win12), .win13(win13), .win14(win14),
-        .win20(win20), .win21(win21), .win22(win22), .win23(win23), .win24(win24),
-        .win30(win30), .win31(win31), .win32(win32), .win33(win33), .win34(win34),
-        .win40(win40), .win41(win41), .win42(win42), .win43(win43), .win44(win44),
+        .window_bus(window_bus),
         .sum_out(sum_out)
     );
 
@@ -79,15 +79,21 @@ module cnn_pipeline
         end
     end
 
-    relu #(.DATA_SIZE(ACC_WIDTH)) ACT (
+    relu #(.DATA_SIZE(CONV_ACC_WIDTH), .NUM_CHANNELS(NUM_FILTERS)) ACT (
         .clk(clk), .rst(rst),
         .in_valid(window_valid_d1), .in(sum_out),
         .out(relu_out), .out_valid(relu_valid)
     );
 
-    max_pool #(.DATA_SIZE(ACC_WIDTH), .IMAGE_WIDTH(IMAGE_WIDTH), .IMAGE_HEIGHT(IMAGE_HEIGHT)) POOL (
+    max_pool #(.DATA_SIZE(CONV_ACC_WIDTH), .NUM_CHANNELS(NUM_FILTERS), .IMAGE_WIDTH(IMAGE_WIDTH), .IMAGE_HEIGHT(IMAGE_HEIGHT)) POOL (
         .clk(clk), .rst(rst),
         .in_valid(relu_valid), .in_pixel(relu_out),
-        .out_pixel(out_pixel), .out_valid(out_valid)
+        .out_pixel(pool_out), .out_valid(pool_valid)
+    );
+
+    fully_connected #(.DATA_SIZE(CONV_ACC_WIDTH), .WEIGHT_SIZE(WEIGHT_SIZE), .BIAS_SIZE(BIAS_SIZE), .NUM_CHANNELS(NUM_FILTERS), .NUM_INPUTS(NUM_INPUTS), .NUM_CLASSES(NUM_CLASSES), .WEIGHT_FILE(FC_WEIGHT_FILE), .BIAS_FILE(FC_BIAS_FILE)) FC (
+        .clk(clk), .rst(rst),
+        .in_valid(pool_valid), .in_pixel(pool_out),
+        .out_scores(out_scores), .out_valid(out_valid)
     );
 endmodule
