@@ -1,7 +1,6 @@
+import hw_sim
 import numpy as np
 from tensorflow import keras
-
-import hw_sim
 
 NUM_FILTERS = 8
 WINDOW = 5
@@ -32,13 +31,15 @@ def write_mems(kernels, fc, biases):
     with open("src/main/conv_kernel.mem", "w") as f:
         for flt in range(NUM_FILTERS):
             for r in range(WINDOW):
-                for c in range(WINDOW):
-                    f.write(to_hex(kernels[flt, r, c], 2) + "\n")
+                f.writelines(
+                    to_hex(kernels[flt, r, c], 2) + "\n" for c in range(WINDOW)
+                )
     with open("src/main/fc_weights.mem", "w") as f:
         for k in range(NUM_CLASSES):
             for pos in range(NUM_INPUTS):
-                for ch in range(NUM_FILTERS):
-                    f.write(to_hex(fc[k, pos, ch], 2) + "\n")
+                f.writelines(
+                    to_hex(fc[k, pos, ch], 2) + "\n" for ch in range(NUM_FILTERS)
+                )
     with open("src/main/fc_biases.mem", "w") as f:
         for k in range(NUM_CLASSES):
             f.write(to_hex(biases[k], 8) + "\n")
@@ -52,7 +53,9 @@ def main():
     fc_acc_width = hw_sim.check_widths(None, kernels, fc, IMAGE_SIZE, NUM_FILTERS)
     print(f"widths ok, fc accumulator {fc_acc_width} bits")
     (_, _), (x_test, y_test) = keras.datasets.mnist.load_data()
-    float_pred = np.argmax(model.predict(x_test.astype(np.float32) / 255.0, verbose=0), axis=1)
+    float_pred = np.argmax(
+        model.predict(x_test.astype(np.float32) / 255.0, verbose=0), axis=1
+    )
     float_acc = float(np.mean(float_pred == y_test))
     fc_flat = fc.reshape(NUM_CLASSES, NUM_INPUTS * NUM_FILTERS)
     scores = hw_sim.forward_batch(x_test.astype(np.int64), kernels, fc_flat, biases)

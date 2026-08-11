@@ -1,11 +1,10 @@
 import json
 import os
 
-import numpy as np
-from tensorflow import keras
-
 import hw_sim
-from quantize_export import quantize, NUM_FILTERS, NUM_CLASSES, NUM_INPUTS
+import numpy as np
+from quantize_export import NUM_CLASSES, NUM_FILTERS, NUM_INPUTS, quantize
+from tensorflow import keras
 
 RESULTS_DIR = "python/results"
 
@@ -35,12 +34,19 @@ def main():
         mask = y_test == d
         n = int(np.sum(mask))
         correct = int(np.sum(int_pred[mask] == d))
-        per_class.append({"digit": d, "count": n, "correct": correct, "accuracy": correct / n})
+        per_class.append(
+            {"digit": d, "count": n, "correct": correct, "accuracy": correct / n}
+        )
 
     mis_mask = int_pred != y_test
     mis_idx = np.nonzero(mis_mask)[0]
     misclassified = [
-        {"index": int(i), "label": int(y_test[i]), "predicted": int(int_pred[i]), "float_predicted": int(float_pred[i])}
+        {
+            "index": int(i),
+            "label": int(y_test[i]),
+            "predicted": int(int_pred[i]),
+            "float_predicted": int(float_pred[i]),
+        }
         for i in mis_idx
     ]
 
@@ -65,20 +71,28 @@ def main():
             f.write(str(d) + "," + ",".join(str(v) for v in confusion[d]) + "\n")
     with open(f"{RESULTS_DIR}/per_class.csv", "w") as f:
         f.write("digit,count,correct,accuracy\n")
-        for row in per_class:
-            f.write(f"{row['digit']},{row['count']},{row['correct']},{row['accuracy']:.4f}\n")
+        f.writelines(
+            f"{row['digit']},{row['count']},{row['correct']},{row['accuracy']:.4f}\n"
+            for row in per_class
+        )
     with open(f"{RESULTS_DIR}/misclassified.csv", "w") as f:
         f.write("test_index,label,predicted,float_predicted\n")
-        for row in misclassified:
-            f.write(f"{row['index']},{row['label']},{row['predicted']},{row['float_predicted']}\n")
+        f.writelines(
+            f"{row['index']},{row['label']},{row['predicted']},{row['float_predicted']}\n"
+            for row in misclassified
+        )
 
     print(f"test images: {total}")
     print(f"float accuracy: {float_correct / total:.4f} ({float_correct}/{total})")
-    print(f"quantized integer accuracy: {int_correct / total:.4f} ({int_correct}/{total})")
+    print(
+        f"quantized integer accuracy: {int_correct / total:.4f} ({int_correct}/{total})"
+    )
     print(f"argmax agreement: {agreement / total:.4f}")
     print(f"misclassified by integer model: {len(misclassified)}")
     for row in per_class:
-        print(f"digit {row['digit']}: {row['accuracy']:.4f} ({row['correct']}/{row['count']})")
+        print(
+            f"digit {row['digit']}: {row['accuracy']:.4f} ({row['correct']}/{row['count']})"
+        )
     print(f"results written to {RESULTS_DIR}/")
 
 
