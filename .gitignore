@@ -6,6 +6,7 @@ build/
 *.lxt2
 simv
 src/sim_report/
-.github/skills__pycache__/
+.github/skills
+__pycache__/
 .venv/
 python/results/
